@@ -250,7 +250,12 @@
     }
 
     bedInput.addEventListener("focus", () => renderBedOptions(bedInput.value));
-    bedInput.addEventListener("input", () => { selectedBed = ""; renderBedOptions(bedInput.value); });
+    // 手動打出完整床號（和清單裡完全一樣）也算選好
+    bedInput.addEventListener("input", () => {
+      const typed = bedInput.value.trim();
+      selectedBed = BED_LIST.includes(typed) ? typed : "";
+      renderBedOptions(bedInput.value);
+    });
     bedList.addEventListener("click", e => {
       const opt = e.target.closest(".bed-option");
       if (!opt) return;
@@ -295,7 +300,7 @@
         card.id = `card-${item.id}`;
         card.className = "relative rounded-2xl overflow-hidden border-2 border-transparent cursor-pointer select-none transition-all duration-150";
         card.innerHTML = `
-          <img src="${encodeImagePath(item.image)}" alt="${item.label}" class="w-full aspect-square object-cover" />
+          <img src="${encodeImagePath(item.image)}" alt="${item.label}" loading="lazy" decoding="async" class="w-full aspect-square object-cover bg-gray-200" />
           <div class="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/60 to-transparent px-2 py-2">
             <p class="text-white text-sm font-medium truncate">${item.label}</p>
           </div>
