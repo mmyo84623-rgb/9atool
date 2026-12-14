@@ -313,12 +313,17 @@
     function sendToLine(message) {
       navigator.clipboard.writeText(message).catch(() => {});
 
-      if (liff.isInClient()) {
+      // 用 LIFF 開啟時直接傳到聊天室；其他情況（LINE 內建瀏覽器、外部瀏覽器、LIFF 傳送失敗）
+      // 改用 LINE 的分享畫面，選好聊天室就能送出，不再只把內容跳出來
+      const share = () => { location.href = "https://line.me/R/share?text=" + encodeURIComponent(message); };
+      let inLiff = false;
+      try { inLiff = liff.isInClient(); } catch (e) {}
+      if (inLiff) {
         liff.sendMessages([{ type: "text", text: message }])
           .then(() => liff.closeWindow())
-          .catch(err => alert("送出失敗：" + err));
+          .catch(err => { console.warn("LIFF 傳送失敗，改用分享：", err); share(); });
       } else {
-        alert(message);
+        share();
       }
     }
 
