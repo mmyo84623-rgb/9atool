@@ -62,10 +62,8 @@
     // ─── 設定區：修改這裡即可 ──────────────────────────────────────
     const LIFF_ID = "2010080250-vZZCKbrQ";
 
-    // 統計用：Google Apps Script 的網址不寫在程式碼裡。
-    // 部署時由 GitHub Actions 把下面的佔位字串換成 repo Secret「LOG_URL」的值；沒換到就不記錄。
-    const LOG_URL_RAW = "__LOG_URL__";
-    const LOG_URL = LOG_URL_RAW.startsWith("https://") ? LOG_URL_RAW : "";
+    // 統計用：Google Apps Script 部署後的「網頁應用程式網址」（…/exec）。留空就不記錄。
+    const LOG_URL = "https://script.google.com/macros/s/AKfycbx5QTUlV6QBdYwePmjn3r0YVHyJl58ljN4AMaM48GWUH_UGiqegZ-ERBye5hNtVveuq/exec";
 
     const items = [
       { id: 1,  category: "職能治療", label: "1.手踏車(自動被動式肩肘關節訓練)(兩台)", image: "img/1.手踏車(自動被動式肩肘關節訓練)(兩台).jpg" },
