@@ -185,19 +185,10 @@
     const admissionNo = () => admInput.value.trim();
 
     // 掃描 QR Code，把讀到的內容填進住院序號。
-    // 在 LINE 裡優先用 LINE 內建掃描；其他情況（或 LINE 掃描不能用時）改用網頁自己開相機。
-    async function scanAdmission() {
-      let lineScan = false;
-      try { lineScan = liff.isInClient() && liff.isApiAvailable("scanCodeV2"); } catch (e) {}
-      if (lineScan) {
-        try {
-          const result = await liff.scanCodeV2();
-          if (result && result.value) admInput.value = result.value.trim();
-          return;
-        } catch (err) {
-          console.warn("LINE 掃描無法使用，改用相機：", err);
-        }
-      }
+    // 一律用網頁自己開相機掃描，不用 LINE 的 scanCodeV2：
+    // iPhone 的 LINE 掃描每次都會開一個新的掃描頁，所以每次都會問相機權限；
+    // 自己開相機的話，同一次開啟頁面只會問一次。
+    function scanAdmission() {
       openCameraScanner();
     }
 
