@@ -157,15 +157,21 @@
     const selected = new Set();
 
     // 送一筆紀錄到 Google 試算表；失敗不影響使用
+    // 優先用 sendBeacon：頁面馬上關閉或跳轉（送到 LINE 後關閉、開分享畫面）時也會送完
     function logToSheet(data) {
       if (!LOG_URL) return;
+      const body = JSON.stringify(data);
+      try {
+        if (navigator.sendBeacon &&
+            navigator.sendBeacon(LOG_URL, new Blob([body], { type: "text/plain;charset=utf-8" }))) return;
+      } catch (e) {}
       try {
         fetch(LOG_URL, {
           method: "POST",
           mode: "no-cors",
           keepalive: true,
           headers: { "Content-Type": "text/plain;charset=utf-8" },
-          body: JSON.stringify(data),
+          body,
         }).catch(() => {});
       } catch (e) {}
     }
