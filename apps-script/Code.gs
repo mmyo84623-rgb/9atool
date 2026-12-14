@@ -25,6 +25,8 @@ function doPost(e) {
     const now = new Date();
     const day = Utilities.formatDate(now, "Asia/Taipei", "yyyy-MM-dd");
 
+    ensureSheets_();
+
     if (data.type === "fall") {
       sheet_(SHEET_FALL, FALL_HEADERS).appendRow([
         now, day,
@@ -43,14 +45,21 @@ function doPost(e) {
   }
 }
 
-/** 第一次使用時在編輯器裡執行一次：建立三個工作表與統計公式。 */
-function setup() {
+/**
+ * 確認三張工作表都在；不見了（或被刪掉）就自動重建。
+ * 每次收到資料都會先跑一次，所以手動刪掉工作表後，下一筆資料進來就會自己建回來。
+ */
+function ensureSheets_(force) {
   sheet_(SHEET_FALL, FALL_HEADERS);
   sheet_(SHEET_OPEN, OPEN_HEADERS);
 
   const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const st = ss.getSheetByName(SHEET_STATS) || ss.insertSheet(SHEET_STATS);
+  let st = ss.getSheetByName(SHEET_STATS);
+  // 統計表已存在、公式也正常（沒有因為刪掉資料表而變成 #REF!）就不動它
+  if (st && !force && !st.getRange(1, 1).getFormula().includes("#REF!") && st.getRange(1, 1).getFormula() !== "") return;
+  if (!st) st = ss.insertSheet(SHEET_STATS);
   st.clear();
+  st.clearNotes();
 
   const F = "'" + SHEET_FALL + "'";
   const O = "'" + SHEET_OPEN + "'";
@@ -75,6 +84,11 @@ function setup() {
   });
   st.getRange(1, 1, 1, blocks.length * 4).setFontWeight("bold").setBackground("#eef6ff");
   st.setFrozenRows(1);
+}
+
+/** 想手動重建「統計」分頁時，在編輯器裡執行這個。 */
+function setup() {
+  ensureSheets_(true);
 }
 
 function sheet_(name, headers) {
