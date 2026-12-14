@@ -36,40 +36,6 @@
     </div>
   </div>
 
-  <!-- 住院序號：可手動輸入，或在 LINE 裡掃描 QR Code -->
-  <div class="px-4 pt-3">
-    <label for="adm-input" class="block text-sm font-semibold text-gray-700 mb-1">住院序號</label>
-    <div class="flex gap-2">
-      <input
-        id="adm-input"
-        type="text"
-        placeholder="輸入或掃描 QR Code"
-        autocomplete="off"
-        class="flex-1 border border-gray-300 rounded-xl px-3 py-2 text-gray-800 bg-white focus:outline-none focus:ring-2 focus:ring-blue-400"
-      />
-      <button
-        type="button"
-        onclick="scanAdmission()"
-        class="shrink-0 flex items-center gap-1 bg-blue-500 active:bg-blue-600 text-white text-sm font-semibold px-4 rounded-xl"
-      >
-        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M4 7V5a1 1 0 011-1h2M17 4h2a1 1 0 011 1v2M20 17v2a1 1 0 01-1 1h-2M7 20H5a1 1 0 01-1-1v-2M7 12h10"/>
-        </svg>
-        掃描
-      </button>
-    </div>
-  </div>
-
-  <!-- 相機掃描視窗 -->
-  <div id="scan-box" class="hidden fixed inset-0 z-40 bg-black/90 flex-col items-center justify-center p-4">
-    <div class="relative w-full max-w-sm aspect-square overflow-hidden rounded-2xl bg-black">
-      <video id="scan-video" class="w-full h-full object-cover" playsinline muted></video>
-      <div class="absolute inset-8 border-4 border-white/80 rounded-2xl pointer-events-none"></div>
-    </div>
-    <p id="scan-status" class="text-white text-sm mt-4"></p>
-    <button type="button" onclick="closeCameraScanner()" class="mt-4 bg-white text-gray-800 text-sm font-semibold px-8 py-2 rounded-full">取消</button>
-  </div>
-
   <!-- Item Container -->
   <div id="screen-rehab">
     <div class="p-4" id="item-container"></div>
@@ -229,105 +195,6 @@
     ];
 
     let selectedBed = "";
-    const admInput = document.getElementById("adm-input");
-    const admissionNo = () => admInput.value.trim();
-
-    // 掃描 QR Code，把讀到的內容填進住院序號。
-    // 一律用網頁自己開相機掃描，不用 LINE 的 scanCodeV2：
-    // iPhone 的 LINE 掃描每次都會開一個新的掃描頁，所以每次都會問相機權限；
-    // 自己開相機的話，同一次開啟頁面只會問一次。
-    function scanAdmission() {
-      openCameraScanner();
-    }
-
-    // ─── 網頁相機掃描 ───────────────────────────────────────────────
-    const JSQR_URL = "https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js";
-    let scanStream = null, scanTimer = null;
-
-    function loadJsQR() {
-      if (window.jsQR) return Promise.resolve();
-      return new Promise((resolve, reject) => {
-        const tag = document.createElement("script");
-        tag.src = JSQR_URL;
-        tag.onload = resolve;
-        tag.onerror = () => reject(new Error("無法載入掃描元件，請確認網路連線"));
-        document.head.appendChild(tag);
-      });
-    }
-
-    async function openCameraScanner() {
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        alert("這個瀏覽器不支援開啟相機，請直接輸入住院序號。");
-        return;
-      }
-      const box = document.getElementById("scan-box");
-      const video = document.getElementById("scan-video");
-      const status = document.getElementById("scan-status");
-      status.textContent = "開啟相機中…";
-      box.classList.remove("hidden"); box.classList.add("flex");
-      try {
-        scanStream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: "environment" } }, audio: false,
-        });
-        video.srcObject = scanStream;
-        await video.play();
-      } catch (err) {
-        closeCameraScanner();
-        const denied = err && (err.name === "NotAllowedError" || err.name === "SecurityError");
-        alert(denied ? "需要允許使用相機才能掃描。請到瀏覽器或手機設定允許相機權限，或直接輸入住院序號。"
-                     : "無法開啟相機：" + (err && err.message ? err.message : err));
-        return;
-      }
-
-      // 有內建 BarcodeDetector 的瀏覽器用內建的，否則載入 jsQR
-      let detect;
-      try {
-        if ("BarcodeDetector" in window && (await BarcodeDetector.getSupportedFormats()).includes("qr_code")) {
-          const detector = new BarcodeDetector({ formats: ["qr_code"] });
-          detect = async () => { const codes = await detector.detect(video); return codes[0] && codes[0].rawValue; };
-        }
-      } catch (e) {}
-      if (!detect) {
-        try { await loadJsQR(); } catch (err) { closeCameraScanner(); alert(err.message); return; }
-        const canvas = document.createElement("canvas");
-        const ctx = canvas.getContext("2d", { willReadFrequently: true });
-        detect = async () => {
-          const w = video.videoWidth, h = video.videoHeight;
-          if (!w || !h) return null;
-          const scale = Math.min(1, 640 / Math.max(w, h));
-          canvas.width = Math.round(w * scale); canvas.height = Math.round(h * scale);
-          ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-          const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
-          const code = window.jsQR(img.data, img.width, img.height, { inversionAttempts: "dontInvert" });
-          return code && code.data;
-        };
-      }
-
-      status.textContent = "把 QR Code 對準框內";
-      const tick = async () => {
-        if (!scanStream) return;
-        let value = null;
-        try { value = await detect(); } catch (e) {}
-        if (value && value.trim()) {
-          admInput.value = value.trim();
-          closeCameraScanner();
-          return;
-        }
-        scanTimer = setTimeout(tick, 150);
-      };
-      tick();
-    }
-
-    function closeCameraScanner() {
-      clearTimeout(scanTimer);
-      if (scanStream) scanStream.getTracks().forEach(t => t.stop());
-      scanStream = null;
-      const video = document.getElementById("scan-video");
-      video.srcObject = null;
-      const box = document.getElementById("scan-box");
-      box.classList.add("hidden"); box.classList.remove("flex");
-    }
-
     const bedInput = document.getElementById("bed-input");
     const bedList  = document.getElementById("bed-list");
 
@@ -442,8 +309,7 @@
       if (!bed) { alert("請先選擇床號"); return; }
       const selectedItems = items.filter(item => selected.has(item.id));
       const listText = selectedItems.map(item => `• ${item.label}`).join("\n");
-      const adm = admissionNo() ? `住院序號：${admissionNo()}\n` : "";
-      const message = `床號：${bed}\n${adm}復健項目,您選擇了以下 ${selectedItems.length} 項：\n${listText}`;
+      const message = `床號：${bed}\n復健項目,您選擇了以下 ${selectedItems.length} 項：\n${listText}`;
       sendToLine(message);
     }
 
