@@ -69,13 +69,11 @@ function setup() {
      `=QUERY(${O}!A:D,"select D, count(A) where D is not null group by D order by count(A) desc label count(A) '開啟次數'",1)`],
   ];
 
-  // 每個統計表佔三欄，橫向排開
+  // 每個統計表佔三欄、橫向排開，中間空一欄；第一列就是欄位名稱
   blocks.forEach(([title, formula], i) => {
-    const col = 1 + i * 4;
-    st.getRange(1, col).setValue(title).setFontWeight("bold");
-    st.getRange(2, col).setFormula(formula);
+    st.getRange(1, 1 + i * 4).setFormula(formula).setNote(title);
   });
-  st.getRange(1, 1, 1, blocks.length * 4).setBackground("#eef6ff");
+  st.getRange(1, 1, 1, blocks.length * 4).setFontWeight("bold").setBackground("#eef6ff");
   st.setFrozenRows(1);
 }
 
