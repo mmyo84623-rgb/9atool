@@ -1,0 +1,52 @@
+# 部署到 GitHub Pages，部署前把網頁裡的 __LOG_URL__ 換成 Secret「LOG_URL」。
+# 需要先在 repo 的 Settings → Pages 把 Source 改成「GitHub Actions」。
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fill in LOG_URL
+        env:
+          LOG_URL: ${{ secrets.LOG_URL }}
+        run: |
+          if [ -z "$LOG_URL" ]; then
+            echo "::warning::Secret LOG_URL 沒有設定，這次部署不會記錄統計。"
+          fi
+          python3 - <<'PY'
+          import os
+          url = os.environ.get("LOG_URL", "").strip()
+          for path in ["index.html", "fall/index.html"]:
+              with open(path, encoding="utf-8") as f:
+                  s = f.read()
+              s = s.replace("__LOG_URL__", url)
+              with open(path, "w", encoding="utf-8") as f:
+                  f.write(s)
+          PY
+          rm -rf .github apps-script
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: .
+      - id: deployment
+        uses: actions/deploy-pages@v4
