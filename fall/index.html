@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>跌倒評估</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+</head>
+<body class="bg-gray-50 min-h-screen pb-28">
+
+  <!-- Header -->
+  <div class="sticky top-0 z-10 bg-white border-b border-gray-200">
+    <div class="px-4 py-3">
+      <h1 class="text-lg font-semibold text-gray-800" id="page-title">神經內外科跌倒危險因子評估</h1>
+      <p class="text-sm text-gray-500" id="page-sub">高跌評估 ≥3 分為高危；專科再評估不計分</p>
+    </div>
+  </div>
+
+  <!-- 床號選單 -->
+  <div class="px-4 pt-4">
+    <label class="block text-sm font-semibold text-gray-700 mb-1">床號</label>
+    <div class="relative" id="bed-dropdown">
+      <input
+        id="bed-input"
+        type="text"
+        placeholder="輸入或搜尋床號…"
+        autocomplete="off"
+        class="w-full border border-gray-300 rounded-xl px-3 py-2 text-gray-800 bg-white focus:outline-none focus:ring-2 focus:ring-blue-400"
+      />
+      <div id="bed-list" class="absolute z-20 w-full bg-white border border-gray-200 rounded-xl shadow-lg mt-1 max-h-52 overflow-y-auto hidden"></div>
+    </div>
+  </div>
+
+  <!-- 住院序號：可手動輸入，或在 LINE 裡掃描 QR Code -->
+  <div class="px-4 pt-3">
+    <label for="adm-input" class="block text-sm font-semibold text-gray-700 mb-1">住院序號</label>
+    <div class="flex gap-2">
+      <input
+        id="adm-input"
+        type="text"
+        placeholder="輸入或掃描 QR Code"
+        autocomplete="off"
+        class="flex-1 border border-gray-300 rounded-xl px-3 py-2 text-gray-800 bg-white focus:outline-none focus:ring-2 focus:ring-blue-400"
+      />
+      <button
+        type="button"
+        onclick="scanAdmission()"
+        class="shrink-0 flex items-center gap-1 bg-blue-500 active:bg-blue-600 text-white text-sm font-semibold px-4 rounded-xl"
+      >
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 7V5a1 1 0 011-1h2M17 4h2a1 1 0 011 1v2M20 17v2a1 1 0 01-1 1h-2M7 20H5a1 1 0 01-1-1v-2M7 12h10"/>
+        </svg>
+        掃描
+      </button>
+    </div>
+  </div>
+
+  <!-- 相機掃描視窗 -->
+  <div id="scan-box" class="hidden fixed inset-0 z-40 bg-black/90 flex-col items-center justify-center p-4">
+    <div class="relative w-full max-w-sm aspect-square overflow-hidden rounded-2xl bg-black">
+      <video id="scan-video" class="w-full h-full object-cover" playsinline muted></video>
+      <div class="absolute inset-8 border-4 border-white/80 rounded-2xl pointer-events-none"></div>
+    </div>
+    <p id="scan-status" class="text-white text-sm mt-4"></p>
+    <button type="button" onclick="closeCameraScanner()" class="mt-4 bg-white text-gray-800 text-sm font-semibold px-8 py-2 rounded-full">取消</button>
+  </div>
+
+  <!-- 跌倒危險因子評估 -->
+  <div id="screen-fall" class="p-4 space-y-5">
+    <div>
+      <label for="fall-timing" class="block text-sm font-semibold text-gray-700 mb-1">評估時機</label>
+      <select id="fall-timing" class="w-full border border-gray-300 rounded-xl px-3 py-2 text-gray-800 bg-white focus:outline-none focus:ring-2 focus:ring-blue-400"></select>
+    </div>
+
+    <section>
+      <div class="bg-blue-500 text-white px-4 py-3 rounded-xl mb-2 font-semibold">一、跌倒高危評估內容</div>
+      <p class="text-xs text-gray-500 mb-2">以評估當下及過去 24 小時內的狀況為準；符合操作型定義即勾選，每項 1 分。</p>
+      <div id="fall-main" class="space-y-2"></div>
+
+      <div class="bg-white border border-gray-200 rounded-2xl p-3 mt-2">
+        <div class="flex items-start justify-between gap-2">
+          <span class="font-semibold text-gray-800 text-sm">A8｜使用易跌藥物</span>
+          <span class="text-xs bg-blue-50 text-blue-600 rounded-full px-2 py-0.5 whitespace-nowrap">依種類計分</span>
+        </div>
+        <p class="text-xs text-gray-500 mt-1">過去 24 小時內使用表列類別的藥物，含已給予的 PRN 藥物。</p>
+        <div id="fall-meds" class="grid grid-cols-2 gap-2 mt-3"></div>
+        <div class="flex items-center justify-between bg-gray-50 rounded-xl px-3 py-2 mt-3">
+          <span class="text-sm text-gray-600">已選 <span id="fall-med-count">0</span> 種</span>
+          <span class="text-lg font-bold text-gray-800"><span id="fall-med-score">0</span> 分</span>
+        </div>
+        <p class="text-xs text-gray-400 mt-2">0 種＝0 分；1 種＝1 分；2 種（含）以上＝3 分。</p>
+      </div>
+    </section>
+
+    <section>
+      <div class="bg-orange-500 text-white px-4 py-3 rounded-xl mb-2 font-semibold">二、專科再評估項目</div>
+      <p class="text-xs text-gray-500 mb-2">勾選任一項即啟動該項對應措施並列入交班，不必等高跌評估達 3 分。</p>
+      <div id="fall-addons" class="space-y-2"></div>
+    </section>
+
+    <section class="bg-white border border-gray-200 rounded-2xl p-4 space-y-3">
+      <h2 class="font-semibold text-gray-800">三、高跌評估分數</h2>
+      <div class="flex items-center justify-between">
+        <span class="text-sm text-gray-600">高跌評估總分</span>
+        <span class="text-2xl font-bold text-gray-800"><span id="fall-total">0</span> 分</span>
+      </div>
+      <div class="flex items-center justify-between">
+        <span class="text-sm text-gray-600">專科再評估分數</span>
+        <span class="text-sm font-semibold text-gray-800"><span id="fall-addon-count">0</span> 項</span>
+      </div>
+      <div class="flex items-center justify-between">
+        <span class="text-sm text-gray-600">整體判讀</span>
+        <span id="fall-badge" class="text-xs font-semibold rounded-full px-3 py-1"></span>
+      </div>
+      <p id="fall-msg" class="text-sm text-gray-700"></p>
+    </section>
+  </div>
+
+  <!-- Bottom Bar -->
+  <div class="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 px-4 py-3 shadow-lg">
+    <div id="bar-fall" class="flex items-center justify-between">
+      <span class="text-sm text-gray-600">
+        高跌評估 <span id="fall-total-bar" class="font-bold text-gray-800">0</span> 分
+        <span id="fall-label-bar" class="ml-1 text-xs"></span>
+      </span>
+      <button
+        onclick="sendFall()"
+        class="bg-green-500 text-white text-sm font-semibold px-6 py-2 rounded-full transition-colors"
+      >
+        送出評估
+      </button>
+    </div>
+  </div>
+
+  <script>
+    // ─── 設定區：修改這裡即可 ──────────────────────────────────────
+    const LIFF_ID = "2010080250-vZZCKbrQ";
+
+    // 統計用：Google Apps Script 部署後的「網頁應用程式網址」（…/exec）。留空就不記錄。
+    const LOG_URL = "";
+
+    // ──────────────────────────────────────────────────────────────
+
+    // 送一筆紀錄到 Google 試算表；失敗不影響使用
+    function logToSheet(data) {
+      if (!LOG_URL) return;
+      try {
+        fetch(LOG_URL, {
+          method: "POST",
+          mode: "no-cors",
+          keepalive: true,
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify(data),
+        }).catch(() => {});
+      } catch (e) {}
+    }
+
+    liff.init({ liffId: LIFF_ID })
+      .catch(err => console.warn("LIFF init failed (dev mode):", err))
+      .finally(() => logToSheet({
+        type: "open",
+        page: "fall",
+        inLine: (() => { try { return liff.isInClient(); } catch (e) { return false; } })(),
+      }));
+
+
+    const BED_LIST = [
+      "2901","2902","2903-1","2903-2","2905-1","2905-2",
+      "2906-1","2906-2","2906-3","2906-5",
+      "2907-1","2907-2","2907-3","2907-5",
+      "2908-1","2908-2","2908-3","2908-5",
+      "2909-1","2909-2","2909-3","2909-5",
+      "2910-1","2910-2","2910-3","2910-5",
+      "2911-2","2911-3","2911-5",
+      "2912-1","2912-2","2913-1","2913-2",
+      "2915-1","2915-2","2916-1","2916-2",
+      "2917-1","2917-2","2918-1","2918-2",
+      "2919-1","2919-2","2920-1","2920-2",
+      "2921-1","2921-2",
+    ];
+
+    let selectedBed = "";
+    const admInput = document.getElementById("adm-input");
+    const admissionNo = () => admInput.value.trim();
+
+    // 掃描 QR Code，把讀到的內容填進住院序號。
+    // 在 LINE 裡優先用 LINE 內建掃描；其他情況（或 LINE 掃描不能用時）改用網頁自己開相機。
+    async function scanAdmission() {
+      let lineScan = false;
+      try { lineScan = liff.isInClient() && liff.isApiAvailable("scanCodeV2"); } catch (e) {}
+      if (lineScan) {
+        try {
+          const result = await liff.scanCodeV2();
+          if (result && result.value) admInput.value = result.value.trim();
+          return;
+        } catch (err) {
+          console.warn("LINE 掃描無法使用，改用相機：", err);
+        }
+      }
+      openCameraScanner();
+    }
+
+    // ─── 網頁相機掃描 ───────────────────────────────────────────────
+    const JSQR_URL = "https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js";
+    let scanStream = null, scanTimer = null;
+
+    function loadJsQR() {
+      if (window.jsQR) return Promise.resolve();
+      return new Promise((resolve, reject) => {
+        const tag = document.createElement("script");
+        tag.src = JSQR_URL;
+        tag.onload = resolve;
+        tag.onerror = () => reject(new Error("無法載入掃描元件，請確認網路連線"));
+        document.head.appendChild(tag);
+      });
+    }
+
+    async function openCameraScanner() {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        alert("這個瀏覽器不支援開啟相機，請直接輸入住院序號。");
+        return;
+      }
+      const box = document.getElementById("scan-box");
+      const video = document.getElementById("scan-video");
+      const status = document.getElementById("scan-status");
+      status.textContent = "開啟相機中…";
+      box.classList.remove("hidden"); box.classList.add("flex");
+      try {
+        scanStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: "environment" } }, audio: false,
+        });
+        video.srcObject = scanStream;
+        await video.play();
+      } catch (err) {
+        closeCameraScanner();
+        const denied = err && (err.name === "NotAllowedError" || err.name === "SecurityError");
+        alert(denied ? "需要允許使用相機才能掃描。請到瀏覽器或手機設定允許相機權限，或直接輸入住院序號。"
+                     : "無法開啟相機：" + (err && err.message ? err.message : err));
+        return;
+      }
+
+      // 有內建 BarcodeDetector 的瀏覽器用內建的，否則載入 jsQR
+      let detect;
+      try {
+        if ("BarcodeDetector" in window && (await BarcodeDetector.getSupportedFormats()).includes("qr_code")) {
+          const detector = new BarcodeDetector({ formats: ["qr_code"] });
+          detect = async () => { const codes = await detector.detect(video); return codes[0] && codes[0].rawValue; };
+        }
+      } catch (e) {}
+      if (!detect) {
+        try { await loadJsQR(); } catch (err) { closeCameraScanner(); alert(err.message); return; }
+        const canvas = document.createElement("canvas");
+        const ctx = canvas.getContext("2d", { willReadFrequently: true });
+        detect = async () => {
+          const w = video.videoWidth, h = video.videoHeight;
+          if (!w || !h) return null;
+          const scale = Math.min(1, 640 / Math.max(w, h));
+          canvas.width = Math.round(w * scale); canvas.height = Math.round(h * scale);
+          ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+          const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+          const code = window.jsQR(img.data, img.width, img.height, { inversionAttempts: "dontInvert" });
+          return code && code.data;
+        };
+      }
+
+      status.textContent = "把 QR Code 對準框內";
+      const tick = async () => {
+        if (!scanStream) return;
+        let value = null;
+        try { value = await detect(); } catch (e) {}
+        if (value && value.trim()) {
+          admInput.value = value.trim();
+          closeCameraScanner();
+          return;
+        }
+        scanTimer = setTimeout(tick, 150);
+      };
+      tick();
+    }
+
+    function closeCameraScanner() {
+      clearTimeout(scanTimer);
+      if (scanStream) scanStream.getTracks().forEach(t => t.stop());
+      scanStream = null;
+      const video = document.getElementById("scan-video");
+      video.srcObject = null;
+      const box = document.getElementById("scan-box");
+      box.classList.add("hidden"); box.classList.remove("flex");
+    }
+
+    const bedInput = document.getElementById("bed-input");
+    const bedList  = document.getElementById("bed-list");
+
+    function renderBedOptions(filter) {
+      const matches = BED_LIST.filter(b => b.includes(filter));
+      bedList.innerHTML = matches.length
+        ? matches.map(b => `<div class="bed-option px-3 py-2 cursor-pointer hover:bg-blue-50 text-gray-800 text-sm" data-value="${b}">${b}</div>`).join("")
+        : `<div class="px-3 py-2 text-gray-400 text-sm">無符合結果</div>`;
+      bedList.classList.remove("hidden");
+    }
+
+    bedInput.addEventListener("focus", () => renderBedOptions(bedInput.value));
+    // 手動打出完整床號（和清單裡完全一樣）也算選好
+    bedInput.addEventListener("input", () => {
+      const typed = bedInput.value.trim();
+      selectedBed = BED_LIST.includes(typed) ? typed : "";
+      renderBedOptions(bedInput.value);
+    });
+    bedList.addEventListener("click", e => {
+      const opt = e.target.closest(".bed-option");
+      if (!opt) return;
+      selectedBed = opt.dataset.value;
+      bedInput.value = selectedBed;
+      bedList.classList.add("hidden");
+    });
+    document.addEventListener("click", e => {
+      if (!document.getElementById("bed-dropdown").contains(e.target)) bedList.classList.add("hidden");
+    });
+
+    // 在 LINE 裡傳到聊天室並關閉視窗；不在 LINE 裡就顯示內容
+    function sendToLine(message) {
+      navigator.clipboard.writeText(message).catch(() => {});
+
+      if (liff.isInClient()) {
+        liff.sendMessages([{ type: "text", text: message }])
+          .then(() => liff.closeWindow())
+          .catch(err => alert("送出失敗：" + err));
+      } else {
+        alert(message);
+      }
+    }
+
+    // ─── 神經內外科跌倒危險因子評估 ─────────────────────────────────
+    const FALL_TIMINGS = [
+      "新病人／轉入（8 小時內）", "每週重新評估", "病情改變（手術後、活動能力、意識改變、執行侵入性檢查後）", "使用或停用相關藥物",
+      "發生跌倒後", "出院前重新評估", "術後當天，GCS 或肌力改變時",
+    ];
+
+    // [代號, 名稱, 操作型定義]
+    const FALL_MAIN = [
+      ["A1", "年齡 ≥65 歲或小於 15 歲", "年齡≥65 歲（含剛滿 65 歲）或小於 15 歲。"],
+      ["A2", "跌倒史（最近一年內或本次住院中曾發生跌倒）", "跌倒定義：非預期地倒在地面、地板或較低的平面上（如從床滑坐到地上），不論有無受傷。"],
+      ["A3", "意識紊亂、持續性或間斷意識認知障礙", "1. GCS 未達 15 分\n2. 人、時、地定向感任一項錯誤。"],
+      ["A4", "頭暈", "病人主訴頭暈、眩暈（天旋地轉）、頭重腳輕情形、姿勢性低血壓。"],
+      ["A5", "軟弱（任一肢體肌力 MMT ≤4 分）", "評估肌肉力量≤4 分、病人主訴全身無力，或因虛弱需要他人扶持才能站起或行走。"],
+      ["A6", "頻尿、腹瀉或需協助如廁", "日間排尿 ≥8 次、夜尿 ≥2 次或急尿；24 小時內稀便 ≥3 次或使用瀉劑／灌腸；需他人扶持下床如廁或使用便盆椅、尿壺、便盆；排尿困難。"],
+      ["A7", "需要提供輔具", "行走或移位時需要助行器、四腳拐、單拐、輪椅、便盆椅、移位板，或平常在家就使用輔具。"],
+    ];
+
+    // A1–A7 建議輔具／設備（依《A1～A7 防跌衛教與輔具總整理表》），只放在送到 LINE 的訊息裡。
+    // 送出時把勾選項目的輔具合併、去掉重複，依 AID_ORDER 的順序條列。
+    const AID_ORDER = ["助行器", "輪椅", "便盆椅", "尿壺／便盆", "建議使用移位腰帶", "止滑鞋", "病人鈴", "評估離床警示器使用", "必要時評估是否進行約束"];
+    const FALL_AIDS = {
+      A1: ["止滑鞋", "助行器", "輪椅", "病人鈴"],
+      A2: ["助行器", "輪椅", "便盆椅", "止滑鞋", "病人鈴"],
+      A3: ["病人鈴", "輪椅", "評估離床警示器使用", "必要時評估是否進行約束"],
+      A4: ["助行器", "輪椅", "便盆椅", "病人鈴"],
+      A5: ["助行器", "輪椅", "建議使用移位腰帶", "便盆椅"],
+      A6: ["便盆椅", "尿壺／便盆", "止滑鞋", "病人鈴"],
+      A7: ["助行器", "輪椅", "便盆椅", "建議使用移位腰帶"],
+    };
+
+    const FALL_MEDS = ["鎮定劑", "安眠藥物", "含麻醉成分的止痛劑", "降血糖藥", "降血壓藥", "瀉劑或灌腸劑", "利尿劑", "飲酒、藥物濫用或戒斷症狀"];
+
+    // [代號, 名稱, 操作型定義, 對應防跌措施]
+    const FALL_ADDONS = [
+      ["N1", "神經系統疾病：CVA／Parkinson／癲癇／脊髓損傷或肢體麻痺", "疾病診斷或病史有腦血管疾病（含中風後遺症）、巴金森氏病、癲癇、脊髓損傷或下肢／四肢麻痺。", "評估患側肌力、平衡與步態；物品與呼叫鈴放在健側。Parkinson 注意 off 時段與凍結步態；癲癇發作後意識未恢復前不可自行下床。"],
+      ["N2", "躁動或譫妄", "1. 躁動行為：不聽勸阻爬下床或跨越床欄、試圖拔管路\n2. 譫妄行為：突然對人、時、地有所混淆，或是日夜顛倒、注意力不集中、情緒激躁不安", "找出並處理疼痛、尿滯留、便秘等可逆原因；增加巡視頻率，評估離床警示器使用。"],
+      ["N3", "視力障礙", "1. 近視、視野缺損（例如中風後偏盲）、複視，單眼失明、白內障、青光眼等眼疾\n2. 病人自覺視力影響日常行動", "夜間開啟夜燈；視野缺損者將物品及呼叫鈴放在看得見的一側。"],
+      ["N4", "聽力障礙", "以一般音量說話需重複多次或無法理解；或需配戴助聽器。", "確認助聽器已配戴且有電；面對病人、放慢語速，必要時用書寫或圖卡衛教，並請病人回覆示範呼叫鈴用法。"],
+      ["N5", "石膏、外固定、牽引，或頸圈／背架等支具", "使用石膏、外固定器或骨科牽引；脊椎手術後需配戴頸圈／背架；醫囑限制患肢承重或活動姿勢。", "下床前協助正確穿戴輔具並確認鬆緊度；首次下床需家屬陪同，確認在使用輔具下才可進行活動。"],
+      ["N6", "檢驗值異常", "最近一次檢驗結果：血紅素 Hb ≤7 g/dL，或血小板 PLT ≤20×10³/μL。", "Hb 過低注意頭暈、虛弱與姿勢性低血壓；PLT 過低注意跌倒後出血傷害，移除尖銳物品，若跌倒立即評估並通知醫師。"],
+    ];
+
+    const FALL_LEVEL_STYLE = {
+      danger: "bg-red-50 text-red-700",
+      warn:   "bg-amber-50 text-amber-700",
+      ok:     "bg-green-50 text-green-700",
+    };
+
+    function fallCard(checkClass, id, name, detail, tag, tagClass, extra = "") {
+      return `
+        <label class="block bg-white border-2 border-gray-200 rounded-2xl p-3 cursor-pointer has-[:checked]:border-green-500 has-[:checked]:bg-green-50">
+          <div class="flex items-start gap-2">
+            <input type="checkbox" class="${checkClass} mt-0.5 w-5 h-5 accent-green-600 shrink-0" data-id="${id}" />
+            <span class="flex-1 font-semibold text-gray-800 text-sm">${id}｜${name}</span>
+            <span class="text-xs ${tagClass} rounded-full px-2 py-0.5 whitespace-nowrap">${tag}</span>
+          </div>
+          <p class="text-xs text-gray-500 mt-1 ml-7 whitespace-pre-line">${detail}</p>
+          ${extra}
+        </label>`;
+    }
+
+    document.getElementById("fall-timing").innerHTML =
+      FALL_TIMINGS.map(t => `<option>${t}</option>`).join("");
+
+    document.getElementById("fall-main").innerHTML = FALL_MAIN
+      .map(([id, name, detail]) => fallCard("fall-main-check", id, name, detail, "1 分", "bg-blue-50 text-blue-600"))
+      .join("");
+
+    document.getElementById("fall-meds").innerHTML = FALL_MEDS
+      .map(name => `
+        <label class="flex items-center gap-2 text-sm text-gray-700 border border-gray-200 rounded-xl px-2 py-2 cursor-pointer has-[:checked]:border-green-500 has-[:checked]:bg-green-50">
+          <input type="checkbox" class="fall-med-check w-5 h-5 accent-green-600 shrink-0" value="${name}" />${name}
+        </label>`)
+      .join("");
+
+    document.getElementById("fall-addons").innerHTML = FALL_ADDONS
+      .map(([id, name, detail]) => fallCard(
+        "fall-addon-check", id, name, detail, "不計分", "bg-orange-50 text-orange-600"))
+      .join("");
+
+    function fallEvaluate() {
+      const mainChecked  = [...document.querySelectorAll(".fall-main-check:checked")].map(x => x.dataset.id);
+      const medChecked   = [...document.querySelectorAll(".fall-med-check:checked")].map(x => x.value);
+      const addonChecked = [...document.querySelectorAll(".fall-addon-check:checked")].map(x => x.dataset.id);
+      const medScore = medChecked.length === 0 ? 0 : medChecked.length === 1 ? 1 : 3;
+      const total = mainChecked.length + medScore;
+      const n = addonChecked.length;
+
+      let level, label, msg;
+      if (total >= 3 && n >= 1) {
+        level = "danger"; label = "高危險跌倒族群";
+        msg = "高跌評估 ≥3 分且有任一專科再評估項目：此病人為高危險跌倒族群，請務必執行預防跌倒措施並列入交班。";
+      } else if (total >= 3) {
+        level = "danger"; label = "高跌評估高危";
+        msg = "高跌評估 ≥3 分：請執行跌倒預防措施，列入護理問題「高危險性傷害－跌倒」。";
+      } else if (n >= 2 || addonChecked.includes("N2")) {
+        level = "warn"; label = "需臨床判斷是否比照高危";
+        msg = "高跌評估 <3 分，但專科再評估 ≥2 項或勾選 N2 躁動／譫妄：由護理師依臨床判斷決定是否比照高危處理並列入交班。";
+      } else if (n >= 1) {
+        level = "warn"; label = "啟動專科再評估措施";
+        msg = "高跌評估 <3 分但有任一專科再評估項目：執行該項目的對應措施並列入交班。";
+      } else if (total >= 1) {
+        level = "warn"; label = "一般預防措施";
+        msg = "高跌評估 1–2 分，無專科再評估項目：執行一般跌倒預防措施與衛教，列入交班。";
+      } else {
+        level = "ok"; label = "依臨床狀況持續評估";
+        msg = "目前未勾選危險因子，仍應依臨床狀況持續評估。";
+      }
+      return { mainChecked, medChecked, addonChecked, medScore, total, level, label, msg };
+    }
+
+    function fallUpdate() {
+      const r = fallEvaluate();
+      document.getElementById("fall-med-count").textContent = r.medChecked.length;
+      document.getElementById("fall-med-score").textContent = r.medScore;
+      document.getElementById("fall-total").textContent = r.total;
+      document.getElementById("fall-total-bar").textContent = r.total;
+      document.getElementById("fall-addon-count").textContent = r.addonChecked.length;
+
+      const badge = document.getElementById("fall-badge");
+      badge.textContent = r.label;
+      badge.className = `text-xs font-semibold rounded-full px-3 py-1 ${FALL_LEVEL_STYLE[r.level]}`;
+      const barLabel = document.getElementById("fall-label-bar");
+      barLabel.textContent = r.total >= 3 ? "高危" : "";
+      barLabel.className = "ml-1 text-xs font-semibold text-red-600";
+      document.getElementById("fall-msg").textContent = r.msg;
+
+    }
+
+    document.getElementById("screen-fall").addEventListener("change", fallUpdate);
+
+    function sendFall() {
+      if (!selectedBed) { alert("請先選擇床號"); return; }
+      if (!admissionNo()) { alert("請輸入或掃描住院序號"); admInput.focus(); return; }
+      const r = fallEvaluate();
+      const timing = document.getElementById("fall-timing").value;
+      const nameOf = (list, id) => list.find(x => x[0] === id)[1];
+
+      // 訊息排法：結論（判讀、處置）在前 → 勾選細項 → 合併後的措施 → 建議輔具在最後
+      const unique = arr => [...new Set(arr)];
+      const lines = [
+        "【跌倒危險因子評估】",
+        `床號：${selectedBed}`,
+        ...(admissionNo() ? [`住院序號：${admissionNo()}`] : []),
+        `評估時機：${timing}`,
+        "",
+        `▍判讀：${r.label}`,
+        `高跌評估 ${r.total} 分（${r.total >= 3 ? "跌倒高危" : "未達高危切點"}）／專科再評估 ${r.addonChecked.length} 項`,
+        "處置：",
+        ...r.msg.split("：").map((t, i, all) => i < all.length - 1 ? t + "：" : t),
+        "",
+        `▍高跌評估項目（${r.total} 分）`,
+      ];
+      lines.push(...r.mainChecked.map(id => `• ${id} ${nameOf(FALL_MAIN, id)}`));
+      if (r.medChecked.length) lines.push(`• A8 易跌藥物：${r.medChecked.join("、")}（${r.medScore} 分）`);
+      if (!r.mainChecked.length && !r.medChecked.length) lines.push("• 無");
+
+      lines.push("", `▍專科再評估項目（${r.addonChecked.length} 項）`);
+      let measures = [];
+      if (r.addonChecked.length) {
+        lines.push(...r.addonChecked.map(id => `• ${id} ${nameOf(FALL_ADDONS, id)}`));
+        measures = unique(r.addonChecked.flatMap(id =>
+          FALL_ADDONS.find(x => x[0] === id)[3].split(/[；。]/).map(t => t.trim()).filter(Boolean)));
+        lines.push("", "▍對應防跌措施", ...measures.map(t => `• ${t}`));
+      } else {
+        lines.push("• 無");
+      }
+
+      if (r.mainChecked.length) {
+        // 已在對應防跌措施出現過的就不再重複
+        const aids = new Set(r.mainChecked.flatMap(id => FALL_AIDS[id] || []));
+        const aidList = AID_ORDER.filter(x => aids.has(x) && !measures.some(t => t.includes(x)));
+        if (aidList.length) lines.push("", "▍建議輔具／設備", ...aidList.map(x => `• ${x}`));
+      }
+
+      logToSheet({
+        type: "fall",
+        bed: selectedBed,
+        admission: admissionNo(),
+        timing,
+        total: r.total,
+        label: r.label,
+        main: r.mainChecked.join("、"),
+        meds: r.medChecked.join("、"),
+        addons: r.addonChecked.join("、"),
+      });
+      sendToLine(lines.join("\n"));
+    }
+
+    fallUpdate();
+  </script>
+</body>
+</html>

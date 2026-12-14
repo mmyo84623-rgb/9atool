@@ -3,7 +3,7 @@
  *
  * 接收網頁送來的紀錄，存到這份試算表：
  *   - 「評估紀錄」：每次送出跌倒評估一筆（時間、床號、住院序號、評估時機、分數、判讀、勾選項目）
- *   - 「開啟紀錄」：每次開啟網頁一筆（算使用頻率）
+ *   - 「開啟紀錄」：每次開啟網頁一筆（算使用頻率；分復健項目、跌倒評估兩頁）
  *   - 「統計」：自動彙整的表格（依床號、依住院序號、依評估時機、每日開啟與評估次數）
  *
  * 設定方式見 apps-script/README.md。
@@ -14,7 +14,8 @@ const SHEET_OPEN = "開啟紀錄";
 const SHEET_STATS = "統計";
 
 const FALL_HEADERS = ["時間", "日期", "床號", "住院序號", "評估時機", "高跌評估總分", "判讀", "高跌評估項目", "易跌藥物", "專科再評估項目"];
-const OPEN_HEADERS = ["時間", "日期", "在 LINE 裡開啟"];
+const OPEN_HEADERS = ["時間", "日期", "在 LINE 裡開啟", "頁面"];
+const PAGE_NAMES = { rehab: "復健項目", fall: "跌倒評估" };
 
 function doPost(e) {
   const lock = LockService.getScriptLock();
@@ -32,7 +33,7 @@ function doPost(e) {
         text_(data.main), text_(data.meds), text_(data.addons),
       ]);
     } else if (data.type === "open") {
-      sheet_(SHEET_OPEN, OPEN_HEADERS).appendRow([now, day, data.inLine ? "是" : "否"]);
+      sheet_(SHEET_OPEN, OPEN_HEADERS).appendRow([now, day, data.inLine ? "是" : "否", PAGE_NAMES[data.page] || text_(data.page)]);
     }
     return ContentService.createTextOutput("ok");
   } catch (err) {
@@ -63,7 +64,9 @@ function setup() {
     ["每日評估次數",
      `=QUERY(${F}!A:J,"select B, count(A) where B is not null group by B order by B desc label count(A) '評估次數'",1)`],
     ["每日開啟次數（使用頻率）",
-     `=QUERY(${O}!A:C,"select B, count(A) where B is not null group by B order by B desc label count(A) '開啟次數'",1)`],
+     `=QUERY(${O}!A:D,"select B, count(A) where B is not null group by B order by B desc label count(A) '開啟次數'",1)`],
+    ["各頁面開啟次數",
+     `=QUERY(${O}!A:D,"select D, count(A) where D is not null group by D order by count(A) desc label count(A) '開啟次數'",1)`],
   ];
 
   // 每個統計表佔三欄，橫向排開
